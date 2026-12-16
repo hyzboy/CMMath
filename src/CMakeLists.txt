@@ -19,6 +19,7 @@ set(CMMATH_GRAPH_INCLUDE_PATH       ${CMMATH_ROOT_INCLUDE_PATH}/hgl/graph)
 
 # Core: Constants and fundamental utilities
 set(CMMATH_MATH_CORE_HEADERS
+    ${CMMATH_MATH_INCLUDE_PATH}/NumericValidity.h
     ${CMMATH_MATH_INCLUDE_PATH}/TrigConstants.h
     ${CMMATH_MATH_INCLUDE_PATH}/MathUtils.h
     ${CMMATH_MATH_INCLUDE_PATH}/PhysicsCalculations.h
@@ -137,6 +138,7 @@ set(CMMATH_GEOMETRY_PRIMITIVES_HEADERS
 # Solids: Complex 3D shapes
 # Bounding: Bounding volumes
 set(CMMATH_GEOMETRY_BOUNDING_HEADERS
+    ${CMMATH_GEOMETRY_INCLUDE_PATH}/Bounds3.h
     ${CMMATH_GEOMETRY_INCLUDE_PATH}/AABB.h
     ${CMMATH_GEOMETRY_INCLUDE_PATH}/OBB.h
     ${CMMATH_GEOMETRY_INCLUDE_PATH}/BoundingSphere.h

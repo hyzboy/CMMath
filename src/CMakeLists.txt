@@ -173,6 +173,7 @@ set(CMMATH_GEOMETRY_QUERIES_HEADERS
 
 # Utils: Utility functions
 set(CMMATH_GEOMETRY_UTILS_HEADERS
+    ${CMMATH_MATH_INCLUDE_PATH}/spatial/StaticBVH.h
     ${CMMATH_GEOMETRY_INCLUDE_PATH}/GeometryUtils.h
 )
 

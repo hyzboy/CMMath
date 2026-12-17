@@ -12,6 +12,7 @@ set(CMMATH_GEOMETRY_INCLUDE_PATH    ${CMMATH_MATH_INCLUDE_PATH}/geometry)
 set(CMMATH_ANIMATION_INCLUDE_PATH   ${CMMATH_MATH_INCLUDE_PATH}/animation)
 set(CMMATH_TRANSFORM_INCLUDE_PATH   ${CMMATH_MATH_INCLUDE_PATH}/transform)
 set(CMMATH_GRAPH_INCLUDE_PATH       ${CMMATH_ROOT_INCLUDE_PATH}/hgl/graph)
+set(CMMATH_CURVE_INCLUDE_PATH       ${CMMATH_ROOT_INCLUDE_PATH}/hgl/curve)
 
 ##==================================================================================================
 ## Math Module - Headers
@@ -71,6 +72,11 @@ set(CMMATH_MATH_CURVES_HEADERS
     ${CMMATH_MATH_INCLUDE_PATH}/Curve.h
     ${CMMATH_MATH_INCLUDE_PATH}/CatmullRomSpline2D.h
     ${CMMATH_MATH_INCLUDE_PATH}/CatmullRomSpline3D.h
+    ${CMMATH_CURVE_INCLUDE_PATH}/CurveContainers.h
+    ${CMMATH_CURVE_INCLUDE_PATH}/CurveTypes.h
+    ${CMMATH_CURVE_INCLUDE_PATH}/CurvePath.h
+    ${CMMATH_CURVE_INCLUDE_PATH}/CurveDocument.h
+    ${CMMATH_CURVE_INCLUDE_PATH}/CurveExchange.h
 )
 
 # SIMD: SIMD optimizations
@@ -110,6 +116,12 @@ set(CMMATH_MATH_CURVES_SOURCES
     Math/Curve.cpp
     Math/CatmullRomSpline2D.cpp
     Math/CatmullRomSpline3D.cpp
+    curve/CurveInternal.h
+    curve/CurveEvaluator.cpp
+    curve/CurveNurbs.cpp
+    curve/CurvePath.cpp
+    curve/CurveDocument.cpp
+    curve/CurveExchange.cpp
 )
 
 # Game sources

@@ -4,7 +4,7 @@
 #include<hgl/color/Color3ub.h>
 #include<hgl/color/Color4f.h>
 #include<hgl/color/Color4ub.h>
-#include<vector>
+#include<hgl/type/ValueArray.h>
 
 namespace hgl
 {
@@ -91,24 +91,24 @@ namespace hgl
     /**
      * @brief 在调色板中查找最近的颜色
      * @param color 目标颜色
-     * @param palette 调色板颜色向量
-     * @return 调色板中最近颜色的索引
+     * @param palette 调色板颜色数组
+     * @return 调色板中最近颜色的索引，空调色板返回 -1
      */
-    int FindNearestPaletteColor(const Color3f &color, const std::vector<Color3f> &palette);
+    int FindNearestPaletteColor(const Color3f &color, const ValueArray<Color3f> &palette);
 
     /**
      * @brief 在调色板中查找最近的颜色 (uint8)
      * @param color 目标颜色
-     * @param palette 调色板颜色向量
-     * @return 调色板中最近颜色的索引
+     * @param palette 调色板颜色数组
+     * @return 调色板中最近颜色的索引，空调色板返回 -1
      */
-    int FindNearestPaletteColor(const Color3ub &color, const std::vector<Color3ub> &palette);
+    int FindNearestPaletteColor(const Color3ub &color, const ValueArray<Color3ub> &palette);
 
     /**
      * @brief 获取调色板中的颜色距离（用于调试）
      * @param color 目标颜色
      * @param palette_color 调色板颜色
-     * @return 距离值（[0,1] 范围内的欧几里得距离）
+     * @return RGB 通道的欧几里得距离（L2，范围 [0, sqrt(3)]），不是感知色差
      */
     float GetPaletteColorDistance(const Color3f &color, const Color3f &palette_color);
 

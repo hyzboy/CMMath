@@ -1,151 +1,142 @@
-﻿#include<hgl/color/ColorDithering.h>
+#include<hgl/color/ColorDithering.h>
+#include<hgl/color/ColorUtils.h>
 #include<algorithm>
 #include<cmath>
-#include<random>
 
 namespace hgl
 {
-    //==================================================================================================
-    // Anonymous Namespace for Hidden Implementation Details
-    //==================================================================================================
     namespace
     {
-        // Bayer matrix (4x4) - normalized to [0, 1]
         constexpr float BAYER_4x4[4][4] = {
-            {  0.0f / 16.0f,  8.0f / 16.0f,  2.0f / 16.0f, 10.0f / 16.0f },
-            { 12.0f / 16.0f,  4.0f / 16.0f, 14.0f / 16.0f,  6.0f / 16.0f },
-            {  3.0f / 16.0f, 11.0f / 16.0f,  1.0f / 16.0f,  9.0f / 16.0f },
-            { 15.0f / 16.0f,  7.0f / 16.0f, 13.0f / 16.0f,  5.0f / 16.0f }
+            {  0.0f,  8.0f,  2.0f, 10.0f },
+            { 12.0f,  4.0f, 14.0f,  6.0f },
+            {  3.0f, 11.0f,  1.0f,  9.0f },
+            { 15.0f,  7.0f, 13.0f,  5.0f }
         };
-    } // anonymous namespace
 
-    //==================================================================================================
-    // RandomDitherer Implementation Details (Pimpl)
-    //==================================================================================================
-
-    class RandomDitherer::RandomImpl
-    {
-    public:
-        std::mt19937 generator;
-        std::uniform_real_distribution<float> distribution{0.0f, 1.0f};
-
-        RandomImpl(uint32_t seed)
-            : generator(seed == 0 ? std::random_device{}() : seed)
+        inline int ClampDitherBits(const int bits)
         {
+            if(bits<1) return 1;
+            if(bits>8) return 8;
+            return bits;
         }
-    };
-
-
-    //==================================================================================================
-    // Floyd-Steinberg Dithering Implementation
-    //==================================================================================================
-
-    Color3f FloydSteinbergDitherer::Dither(const Color3f &original, int error_x, int error_y, int bits)
-    {
-        // Add pseudo-random error based on position
-        float dither_pattern = 0.0f;
-        dither_pattern += (error_x * 7 + error_y * 13) % 256 / 256.0f;
-
-        Color3f dithered = original;
-        dithered.r += (dither_pattern - 0.5f) * 0.1f;
-        dithered.g += (dither_pattern - 0.5f) * 0.1f;
-        dithered.b += (dither_pattern - 0.5f) * 0.1f;
-
-        // Clamp to valid range
-        dithered.r = std::max(0.0f, std::min(1.0f, dithered.r));
-        dithered.g = std::max(0.0f, std::min(1.0f, dithered.g));
-        dithered.b = std::max(0.0f, std::min(1.0f, dithered.b));
-
-        // Quantize after dithering
-        return QuantizeColor3f(dithered, bits);
     }
 
-    Color3ub FloydSteinbergDitherer::Dither(const Color3ub &original, int error_x, int error_y, int bits)
+    bool FloydSteinbergDitherer::Dither(const Color3f *source, Color3f *target, int width, int height, int bits)
     {
-        Color3f original_f(original.r / 255.0f, original.g / 255.0f, original.b / 255.0f);
-        Color3f dithered_f = Dither(original_f, error_x, error_y, bits);
-        return Color3ub(
-            uint8(dithered_f.r * 255.0f),
-            uint8(dithered_f.g * 255.0f),
-            uint8(dithered_f.b * 255.0f)
-        );
-    }
+        if(!source || !target || width<=0 || height<=0)
+            return false;
 
-    //==================================================================================================
-    // Bayer Dithering Implementation
-    //==================================================================================================
+        bits = ClampDitherBits(bits);
+        const int levels = (1 << bits) - 1;
+        const int stride = (width + 2) * 3;
+
+        ValueArray<float> err_cur;
+        ValueArray<float> err_next;
+        err_cur.Resize(stride);
+        err_next.Resize(stride);
+        for(int i=0;i<stride;++i)
+        {
+            err_cur[i]=0.0f;
+            err_next[i]=0.0f;
+        }
+
+        for(int y=0;y<height;++y)
+        {
+            for(int x=0;x<width;++x)
+            {
+                const Color3f &src=source[y * width + x];
+                const int eidx=(x + 1) * 3;
+                const float ar=ColorClamp01(src.r + err_cur[eidx]);
+                const float ag=ColorClamp01(src.g + err_cur[eidx + 1]);
+                const float ab=ColorClamp01(src.b + err_cur[eidx + 2]);
+                const Color3f q=QuantizeColor3f(Color3f(ar, ag, ab), bits);
+
+                const float er=ar - q.r;
+                const float eg=ag - q.g;
+                const float eb=ab - q.b;
+
+                const int right=(x + 2) * 3;
+                const int down_left=x * 3;
+                const int down=(x + 1) * 3;
+                const int down_right=(x + 2) * 3;
+
+                err_cur[right    ] += er * (7.0f / 16.0f);
+                err_cur[right + 1] += eg * (7.0f / 16.0f);
+                err_cur[right + 2] += eb * (7.0f / 16.0f);
+
+                err_next[down_left    ] += er * (3.0f / 16.0f);
+                err_next[down_left + 1] += eg * (3.0f / 16.0f);
+                err_next[down_left + 2] += eb * (3.0f / 16.0f);
+
+                err_next[down    ] += er * (5.0f / 16.0f);
+                err_next[down + 1] += eg * (5.0f / 16.0f);
+                err_next[down + 2] += eb * (5.0f / 16.0f);
+
+                err_next[down_right    ] += er * (1.0f / 16.0f);
+                err_next[down_right + 1] += eg * (1.0f / 16.0f);
+                err_next[down_right + 2] += eb * (1.0f / 16.0f);
+
+                target[y * width + x]=q;
+            }
+
+            err_cur = err_next;
+            for(int i=0;i<stride;++i)
+                err_next[i]=0.0f;
+        }
+
+        return true;
+    }
 
     Color3f BayerDitherer::Dither(const Color3f &original, int x, int y, int levels)
     {
         if(levels < 2) levels = 2;
         if(levels > 256) levels = 256;
 
-        float threshold = BAYER_4x4[y & 3][x & 3];
+        const float threshold = GetThreshold(x, y);
+        const float r = ColorClamp01(original.r) * float(levels - 1);
+        const float g = ColorClamp01(original.g) * float(levels - 1);
+        const float b = ColorClamp01(original.b) * float(levels - 1);
 
-        Color3f result;
+        const float r_floor = std::floor(r);
+        const float g_floor = std::floor(g);
+        const float b_floor = std::floor(b);
 
-        // 正确算法：将 [0,1] 映射到 [0, levels-1]，然后根据阈值舍入
-        float r_scaled = original.r * (levels - 1);
-        float g_scaled = original.g * (levels - 1);
-        float b_scaled = original.b * (levels - 1);
+        const float r_q = ((r - r_floor) > threshold ? r_floor + 1.0f : r_floor) / float(levels - 1);
+        const float g_q = ((g - g_floor) > threshold ? g_floor + 1.0f : g_floor) / float(levels - 1);
+        const float b_q = ((b - b_floor) > threshold ? b_floor + 1.0f : b_floor) / float(levels - 1);
 
-        float r_floor = std::floor(r_scaled);
-        float g_floor = std::floor(g_scaled);
-        float b_floor = std::floor(b_scaled);
-
-        // 小数部分与阈值比较，决定向上还是向下舍入
-        result.r = ((r_scaled - r_floor) > threshold ? r_floor + 1.0f : r_floor) / (levels - 1);
-        result.g = ((g_scaled - g_floor) > threshold ? g_floor + 1.0f : g_floor) / (levels - 1);
-        result.b = ((b_scaled - b_floor) > threshold ? b_floor + 1.0f : b_floor) / (levels - 1);
-
-        // Clamp to valid range
-        result.r = std::max(0.0f, std::min(1.0f, result.r));
-        result.g = std::max(0.0f, std::min(1.0f, result.g));
-        result.b = std::max(0.0f, std::min(1.0f, result.b));
-
-        return result;
+        return Color3f(ColorClamp01(r_q), ColorClamp01(g_q), ColorClamp01(b_q));
     }
 
     Color3ub BayerDitherer::Dither(const Color3ub &original, int x, int y, int levels)
     {
-        Color3f original_f(original.r / 255.0f, original.g / 255.0f, original.b / 255.0f);
-        Color3f dithered_f = Dither(original_f, x, y, levels);
-        return Color3ub(
-            uint8(dithered_f.r * 255.0f),
-            uint8(dithered_f.g * 255.0f),
-            uint8(dithered_f.b * 255.0f)
-        );
+        const Color3f original_f(ColorFromUNorm8(original.r), ColorFromUNorm8(original.g), ColorFromUNorm8(original.b));
+        const Color3f dithered_f = Dither(original_f, x, y, levels);
+        return Color3ub(ColorUNorm8(dithered_f.r), ColorUNorm8(dithered_f.g), ColorUNorm8(dithered_f.b));
     }
 
     float BayerDitherer::GetThreshold(int x, int y)
     {
-        return BAYER_4x4[y & 3][x & 3];
+        return (BAYER_4x4[y & 3][x & 3] + 0.5f) / 16.0f;
     }
-
-    //==================================================================================================
-    // Random Dithering Implementation
-    //==================================================================================================
 
     RandomDitherer::RandomDitherer(uint32_t seed)
-        : pImpl(new RandomImpl(seed))
+        : generator(seed)
     {
-    }
-
-    RandomDitherer::~RandomDitherer()
-    {
-        delete pImpl;
     }
 
     Color3f RandomDitherer::Dither(const Color3f &original, float noise_amount, int bits)
     {
-        float noise_r = (pImpl->distribution(pImpl->generator) - 0.5f) * 2.0f * noise_amount;
-        float noise_g = (pImpl->distribution(pImpl->generator) - 0.5f) * 2.0f * noise_amount;
-        float noise_b = (pImpl->distribution(pImpl->generator) - 0.5f) * 2.0f * noise_amount;
+        const float amount=ColorClamp01(noise_amount);
+        const float noise_r = (generator.NextFloat() - 0.5f) * 2.0f * amount;
+        const float noise_g = (generator.NextFloat() - 0.5f) * 2.0f * amount;
+        const float noise_b = (generator.NextFloat() - 0.5f) * 2.0f * amount;
 
-        Color3f dithered(
-            std::max(0.0f, std::min(1.0f, original.r + noise_r)),
-            std::max(0.0f, std::min(1.0f, original.g + noise_g)),
-            std::max(0.0f, std::min(1.0f, original.b + noise_b))
+        const Color3f dithered(
+            ColorClamp01(original.r + noise_r),
+            ColorClamp01(original.g + noise_g),
+            ColorClamp01(original.b + noise_b)
         );
 
         return QuantizeColor3f(dithered, bits);
@@ -153,37 +144,34 @@ namespace hgl
 
     Color3ub RandomDitherer::Dither(const Color3ub &original, float noise_amount, int bits)
     {
-        Color3f original_f(original.r / 255.0f, original.g / 255.0f, original.b / 255.0f);
-        Color3f dithered_f = Dither(original_f, noise_amount, bits);
-        return Color3ub(
-            uint8(dithered_f.r * 255.0f),
-            uint8(dithered_f.g * 255.0f),
-            uint8(dithered_f.b * 255.0f)
-        );
+        const Color3f original_f(ColorFromUNorm8(original.r), ColorFromUNorm8(original.g), ColorFromUNorm8(original.b));
+        const Color3f dithered_f = Dither(original_f, noise_amount, bits);
+        return Color3ub(ColorUNorm8(dithered_f.r), ColorUNorm8(dithered_f.g), ColorUNorm8(dithered_f.b));
     }
 
     void RandomDitherer::SetSeed(uint32_t seed)
     {
-        pImpl->generator.seed(seed == 0 ? std::random_device{}() : seed);
+        generator.Seed(seed);
     }
 
-    //==================================================================================================
-    // Palette-based Dithering Implementation
-    //==================================================================================================
-
-    int PaletteDither(const Color3f &original, const std::vector<Color3f> &palette,
-                     float dither_pattern)
+    int PaletteDither(const Color3f &original, const ValueArray<Color3f> &palette,
+                     uint32_t x, uint32_t y, float amplitude)
     {
-        Color3f dithered = original;
-        dithered.r += dither_pattern * 0.1f;
-        dithered.g += dither_pattern * 0.1f;
-        dithered.b += dither_pattern * 0.1f;
+        if(palette.IsEmpty())
+            return -1;
 
-        dithered.r = std::max(0.0f, std::min(1.0f, dithered.r));
-        dithered.g = std::max(0.0f, std::min(1.0f, dithered.g));
-        dithered.b = std::max(0.0f, std::min(1.0f, dithered.b));
+        const float amp=ColorClamp01(amplitude);
+        const int ix=static_cast<int>(x & 3u);
+        const int iy=static_cast<int>(y & 3u);
+        const float pr=(BayerDitherer::GetThreshold(ix, iy) * 2.0f - 1.0f) * amp;
+        const float pg=(BayerDitherer::GetThreshold(ix + 1, iy + 2) * 2.0f - 1.0f) * amp;
+        const float pb=(BayerDitherer::GetThreshold(ix + 2, iy + 1) * 2.0f - 1.0f) * amp;
 
+        const Color3f dithered(
+            ColorClamp01(original.r + pr),
+            ColorClamp01(original.g + pg),
+            ColorClamp01(original.b + pb)
+        );
         return FindNearestPaletteColor(dithered, palette);
     }
-
 } // namespace hgl

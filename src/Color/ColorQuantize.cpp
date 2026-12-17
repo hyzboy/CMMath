@@ -1,72 +1,80 @@
 ﻿#include<hgl/color/ColorQuantize.h>
+#include<hgl/color/ColorUtils.h>
 #include<algorithm>
 #include<cmath>
 
 namespace hgl
 {
+    namespace
+    {
+        inline int ClampQuantBits(const int bits)
+        {
+            if(bits<1) return 1;
+            if(bits>8) return 8;
+            return bits;
+        }
+
+        inline uint8 QuantizeByte(const uint8 value,const int levels)
+        {
+            const float scaled=float(value) * float(levels) / 255.0f;
+            const int q=static_cast<int>(std::floor(scaled+0.5f));
+            return ColorRoundByte(float(q) * 255.0f / float(levels));
+        }
+    }
+
     //==================================================================================================
     // Bit-based Quantization
     //==================================================================================================
 
     Color3f QuantizeColor3f(const Color3f &color, int bits)
     {
-        if(bits < 1) bits = 1;
-        if(bits > 8) bits = 8;
-
-        int levels = (1 << bits) - 1;
-        float step = 1.0f / levels;
+        bits = ClampQuantBits(bits);
+        const int levels = (1 << bits) - 1;
+        const float inv_levels = 1.0f / float(levels);
 
         return Color3f(
-            std::round(color.r * levels) * step,
-            std::round(color.g * levels) * step,
-            std::round(color.b * levels) * step
+            std::round(ColorClamp01(color.r) * float(levels)) * inv_levels,
+            std::round(ColorClamp01(color.g) * float(levels)) * inv_levels,
+            std::round(ColorClamp01(color.b) * float(levels)) * inv_levels
         );
     }
 
     Color3ub QuantizeColor3ub(const Color3ub &color, int bits)
     {
-        if(bits < 1) bits = 1;
-        if(bits > 8) bits = 8;
-
-        int levels = (1 << bits) - 1;
-        int mask = ~((1 << (8 - bits)) - 1);
+        bits = ClampQuantBits(bits);
+        const int levels = (1 << bits) - 1;
 
         return Color3ub(
-            uint8(color.r & mask),
-            uint8(color.g & mask),
-            uint8(color.b & mask)
+            QuantizeByte(color.r, levels),
+            QuantizeByte(color.g, levels),
+            QuantizeByte(color.b, levels)
         );
     }
 
     Color4f QuantizeColor4f(const Color4f &color, int bits)
     {
-        if(bits < 1) bits = 1;
-        if(bits > 8) bits = 8;
-
-        int levels = (1 << bits) - 1;
-        float step = 1.0f / levels;
+        bits = ClampQuantBits(bits);
+        const int levels = (1 << bits) - 1;
+        const float inv_levels = 1.0f / float(levels);
 
         return Color4f(
-            std::round(color.r * levels) * step,
-            std::round(color.g * levels) * step,
-            std::round(color.b * levels) * step,
-            std::round(color.a * levels) * step
+            std::round(ColorClamp01(color.r) * float(levels)) * inv_levels,
+            std::round(ColorClamp01(color.g) * float(levels)) * inv_levels,
+            std::round(ColorClamp01(color.b) * float(levels)) * inv_levels,
+            std::round(ColorClamp01(color.a) * float(levels)) * inv_levels
         );
     }
 
     Color4ub QuantizeColor4ub(const Color4ub &color, int bits)
     {
-        if(bits < 1) bits = 1;
-        if(bits > 8) bits = 8;
-
-        int levels = (1 << bits) - 1;
-        int mask = ~((1 << (8 - bits)) - 1);
+        bits = ClampQuantBits(bits);
+        const int levels = (1 << bits) - 1;
 
         return Color4ub(
-            uint8(color.r & mask),
-            uint8(color.g & mask),
-            uint8(color.b & mask),
-            uint8(color.a & mask)
+            QuantizeByte(color.r, levels),
+            QuantizeByte(color.g, levels),
+            QuantizeByte(color.b, levels),
+            QuantizeByte(color.a, levels)
         );
     }
 
@@ -115,14 +123,14 @@ namespace hgl
     // Palette-based Quantization
     //==================================================================================================
 
-    int FindNearestPaletteColor(const Color3f &color, const std::vector<Color3f> &palette)
+    int FindNearestPaletteColor(const Color3f &color, const ValueArray<Color3f> &palette)
     {
-        if(palette.empty()) return -1;
+        if(palette.IsEmpty()) return -1;
 
         int best_idx = 0;
         float best_dist = QuantizationError3f(color, palette[0]);
 
-        for(size_t i = 1; i < palette.size(); ++i)
+        for(int i = 1; i < palette.GetCount(); ++i)
         {
             float dist = QuantizationError3f(color, palette[i]);
             if(dist < best_dist)
@@ -135,14 +143,14 @@ namespace hgl
         return best_idx;
     }
 
-    int FindNearestPaletteColor(const Color3ub &color, const std::vector<Color3ub> &palette)
+    int FindNearestPaletteColor(const Color3ub &color, const ValueArray<Color3ub> &palette)
     {
-        if(palette.empty()) return -1;
+        if(palette.IsEmpty()) return -1;
 
         int best_idx = 0;
         float best_dist = QuantizationError3ub(color, palette[0]);
 
-        for(size_t i = 1; i < palette.size(); ++i)
+        for(int i = 1; i < palette.GetCount(); ++i)
         {
             float dist = QuantizationError3ub(color, palette[i]);
             if(dist < best_dist)

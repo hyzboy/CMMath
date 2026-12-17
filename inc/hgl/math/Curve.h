@@ -15,6 +15,7 @@
 #pragma once
 
 #include<hgl/math/Vector.h>
+#include<hgl/math/CubicCurve.h>
 #include<hgl/math/CatmullRomSpline3D.h>
 #include<hgl/math/CatmullRomSpline2D.h>
 #include<vector>
@@ -30,14 +31,6 @@ namespace hgl::math
      * @return 曲线上的点
      */
     Vector3f QuadraticBezier(const Vector3f &p0, const Vector3f &p1, const Vector3f &p2, float t);
-
-    /**
-     * 三次 Bezier 曲线（4 控制点）
-     * @param p0, p1, p2, p3 控制点
-     * @param t 参数 [0, 1]
-     * @return 曲线上的点
-     */
-    Vector3f CubicBezier(const Vector3f &p0, const Vector3f &p1, const Vector3f &p2, const Vector3f &p3, float t);
 
     /**
      * 计算 Bezier 曲线长度（数值积分）

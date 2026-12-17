@@ -13,23 +13,17 @@ namespace hgl::curve
     {
         math::Vector3f WorldPoint(const math::Matrix4f &m, const math::Vector3f &v)
         {
-            const glm::vec4 p = m * glm::vec4(v.x, v.y, v.z, 1.0f);
-            return math::Vector3f(p.x, p.y, p.z);
+            return math::TransformPosition(m, v);
         }
 
         math::Vector3f WorldVector(const math::Matrix4f &m, const math::Vector3f &v)
         {
-            const glm::vec4 p = m * glm::vec4(v.x, v.y, v.z, 0.0f);
-            return math::Vector3f(p.x, p.y, p.z);
+            return math::TransformDirection(m, v);
         }
 
         bool IsFiniteMatrix(const math::Matrix4f &m)
         {
-            for (int c = 0; c < 4; ++c)
-                for (int r = 0; r < 4; ++r)
-                    if (!std::isfinite(m[c][r]))
-                        return false;
-            return true;
+            return math::IsFiniteValue(m);
         }
 
         int HitPriority(const CurveHitPart part)

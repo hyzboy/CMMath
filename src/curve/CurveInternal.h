@@ -1,62 +1,61 @@
 #pragma once
 
 #include <hgl/curve/CurveTypes.h>
+#include <hgl/math/NumericValidity.h>
+#include <hgl/math/VectorOperations.h>
 #include <cmath>
 
 namespace hgl::curve::detail
 {
     inline bool IsFinite(const float v)
     {
-        return std::isfinite(v);
+        return math::IsFiniteValue(v);
     }
 
     inline bool IsFinite(const math::Vector3f &v)
     {
-        return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+        return math::IsFiniteValue(v);
     }
 
     inline math::Vector3f Add(const math::Vector3f &a, const math::Vector3f &b)
     {
-        return math::Vector3f(a.x + b.x, a.y + b.y, a.z + b.z);
+        return a + b;
     }
 
     inline math::Vector3f Sub(const math::Vector3f &a, const math::Vector3f &b)
     {
-        return math::Vector3f(a.x - b.x, a.y - b.y, a.z - b.z);
+        return a - b;
     }
 
     inline math::Vector3f Mul(const math::Vector3f &a, const float s)
     {
-        return math::Vector3f(a.x * s, a.y * s, a.z * s);
+        return a * s;
     }
 
     inline math::Vector3f Div(const math::Vector3f &a, const float s)
     {
         const float inv = 1.0f / s;
-        return math::Vector3f(a.x * inv, a.y * inv, a.z * inv);
+        return a * inv;
     }
 
     inline float Dot(const math::Vector3f &a, const math::Vector3f &b)
     {
-        return a.x * b.x + a.y * b.y + a.z * b.z;
+        return math::Dot(a, b);
     }
 
     inline math::Vector3f Cross(const math::Vector3f &a, const math::Vector3f &b)
     {
-        return math::Vector3f(
-            a.y * b.z - a.z * b.y,
-            a.z * b.x - a.x * b.z,
-            a.x * b.y - a.y * b.x);
+        return math::Cross(a, b);
     }
 
     inline float LengthSquared(const math::Vector3f &a)
     {
-        return Dot(a, a);
+        return math::LengthSquared(a);
     }
 
     inline float Length(const math::Vector3f &a)
     {
-        return std::sqrt(LengthSquared(a));
+        return math::Length(a);
     }
 
     inline bool Normalize(const math::Vector3f &v, math::Vector3f &out)
@@ -79,11 +78,6 @@ namespace hgl::curve::detail
     inline math::Vector3f Lerp(const math::Vector3f &a, const math::Vector3f &b, const float u)
     {
         return Add(Mul(a, 1.0f - u), Mul(b, u));
-    }
-
-    inline float SmoothStep(const float u)
-    {
-        return u * u * (3.0f - 2.0f * u);
     }
 
     // CurveNurbs.cpp

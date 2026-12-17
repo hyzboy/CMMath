@@ -23,14 +23,31 @@ namespace hgl::math
 
     Vector3f CubicBezier(const Vector3f &p0, const Vector3f &p1, const Vector3f &p2, const Vector3f &p3, float t)
     {
-        float u = 1.0f - t;
-        float tt = t * t;
-        float uu = u * u;
-        float uuu = uu * u;
-        float ttt = tt * t;
+        const float u = 1.0f - t;
+        const float tt = t * t;
+        const float uu = u * u;
+        return uu * u * p0 + 3.0f * uu * t * p1 + 3.0f * u * tt * p2 + tt * t * p3;
+    }
 
-        // B(t) = (1-t)³P0 + 3(1-t)²tP1 + 3(1-t)t²P2 + t³P3
-        return uuu * p0 + 3.0f * uu * t * p1 + 3.0f * u * tt * p2 + ttt * p3;
+    Vector3f CubicBezierDerivative(const Vector3f &p0, const Vector3f &p1, const Vector3f &p2, const Vector3f &p3, float t)
+    {
+        const float u = 1.0f - t;
+        return 3.0f * u * u * (p1 - p0) + 6.0f * u * t * (p2 - p1) + 3.0f * t * t * (p3 - p2);
+    }
+
+    Vector3f CubicHermite(const Vector3f &p0, const Vector3f &p1, const Vector3f &t0, const Vector3f &t1, float t)
+    {
+        const float t2 = t * t;
+        const float t3 = t2 * t;
+        return p0 * (2.0f * t3 - 3.0f * t2 + 1.0f) + t0 * (t3 - 2.0f * t2 + t)
+             + p1 * (-2.0f * t3 + 3.0f * t2) + t1 * (t3 - t2);
+    }
+
+    Vector3f CubicHermiteDerivative(const Vector3f &p0, const Vector3f &p1, const Vector3f &t0, const Vector3f &t1, float t)
+    {
+        const float t2 = t * t;
+        return p0 * (6.0f * t2 - 6.0f * t) + t0 * (3.0f * t2 - 4.0f * t + 1.0f)
+             + p1 * (-6.0f * t2 + 6.0f * t) + t1 * (3.0f * t2 - 2.0f * t);
     }
 
     float CubicBezierLength(const Vector3f &p0, const Vector3f &p1, const Vector3f &p2, const Vector3f &p3, int steps)
@@ -51,16 +68,7 @@ namespace hgl::math
 
     Vector3f CubicBezierTangent(const Vector3f &p0, const Vector3f &p1, const Vector3f &p2, const Vector3f &p3, float t)
     {
-        float u = 1.0f - t;
-        float uu = u * u;
-        float tt = t * t;
-
-        // B'(t) = 3(1-t)²(P1-P0) + 6(1-t)t(P2-P1) + 3t²(P3-P2)
-        Vector3f tangent = 3.0f * uu * (p1 - p0) +
-                          6.0f * u * t * (p2 - p1) +
-                          3.0f * tt * (p3 - p2);
-
-        return glm::normalize(tangent);
+        return glm::normalize(CubicBezierDerivative(p0, p1, p2, p3, t));
     }
 
     Vector3f CubicBezierNormal(const Vector3f &p0, const Vector3f &p1, const Vector3f &p2, const Vector3f &p3, float t, const Vector3f &up)

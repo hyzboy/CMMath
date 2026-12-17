@@ -1,4 +1,5 @@
 #include "CurveInternal.h"
+#include <hgl/math/CubicCurve.h>
 
 namespace hgl::curve
 {
@@ -278,17 +279,8 @@ namespace hgl::curve
                 const math::Vector3f p1 = Add(p0, a.handle_out);
                 const math::Vector3f p2 = Add(b.position, b.handle_in);
                 const math::Vector3f p3 = b.position;
-                const float one = 1.0f - u;
-                const float u2 = u * u;
-                const float u3 = u2 * u;
-                const float b0 = one * one * one;
-                const float b1 = 3.0f * one * one * u;
-                const float b2 = 3.0f * one * u2;
-                const float b3 = u3;
-                out.position = Add(Add(Mul(p0, b0), Mul(p1, b1)), Add(Mul(p2, b2), Mul(p3, b3)));
-                out.derivative = Add(
-                    Add(Mul(Sub(p1, p0), 3.0f * one * one), Mul(Sub(p2, p1), 6.0f * one * u)),
-                    Mul(Sub(p3, p2), 3.0f * u2));
+                out.position = math::CubicBezier(p0, p1, p2, p3, u);
+                out.derivative = math::CubicBezierDerivative(p0, p1, p2, p3, u);
                 return CurveStatus::Ok;
             }
 
@@ -327,19 +319,8 @@ namespace hgl::curve
                     t1 = AutoTangent(curve, j, clamped);
                 }
 
-                const float u2 = u * u;
-                const float u3 = u2 * u;
-                const float h00 = 2.0f * u3 - 3.0f * u2 + 1.0f;
-                const float h10 = u3 - 2.0f * u2 + u;
-                const float h01 = -2.0f * u3 + 3.0f * u2;
-                const float h11 = u3 - u2;
-                out.position = Add(Add(Mul(a.position, h00), Mul(t0, h10)), Add(Mul(b.position, h01), Mul(t1, h11)));
-
-                const float dh00 = 6.0f * u2 - 6.0f * u;
-                const float dh10 = 3.0f * u2 - 4.0f * u + 1.0f;
-                const float dh01 = -6.0f * u2 + 6.0f * u;
-                const float dh11 = 3.0f * u2 - 2.0f * u;
-                out.derivative = Add(Add(Mul(a.position, dh00), Mul(t0, dh10)), Add(Mul(b.position, dh01), Mul(t1, dh11)));
+                out.position = math::CubicHermite(a.position, b.position, t0, t1, u);
+                out.derivative = math::CubicHermiteDerivative(a.position, b.position, t0, t1, u);
                 return CurveStatus::Ok;
             }
 

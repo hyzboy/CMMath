@@ -735,8 +735,7 @@ namespace hgl::curve
     {
         if (!IsFinite(local_position))
             return CurveStatus::NonFinite;
-        const glm::vec4 p = world * glm::vec4(local_position.x, local_position.y, local_position.z, 1.0f);
-        out_position = math::Vector3f(p.x, p.y, p.z);
+        out_position = math::TransformPosition(world, local_position);
         return IsFinite(out_position) ? CurveStatus::Ok : CurveStatus::NonFinite;
     }
 
@@ -753,8 +752,7 @@ namespace hgl::curve
     {
         if (!IsFinite(local_direction))
             return CurveStatus::NonFinite;
-        const glm::vec4 d = world * glm::vec4(local_direction.x, local_direction.y, local_direction.z, 0.0f);
-        math::Vector3f dir(d.x, d.y, d.z);
+        const math::Vector3f dir = math::TransformDirection(world, local_direction);
         if (!Normalize(dir, out_direction))
             return CurveStatus::Degenerate;
         return CurveStatus::Ok;

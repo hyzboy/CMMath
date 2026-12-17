@@ -2,6 +2,7 @@
 
 #include <hgl/curve/CurveTypes.h>
 #include <hgl/curve/CurvePath.h>
+#include <hgl/math/CubicCurve.h>
 #include <hgl/log/Log.h>
 #include <hgl/log/Logger.h>
 #include <cmath>
@@ -31,6 +32,16 @@ namespace
 
     void TestPolyline()
     {
+        CurveArray<int> values;
+        values.Add(1);
+        values.Add(2);
+        values.Add(values);
+        Check(values.GetCount() == 4 && values[0] == 1 && values[1] == 2
+           && values[2] == 1 && values[3] == 2, "CE-1 array self append");
+        values.Add(values.GetData() + 1, 2);
+        Check(values.GetCount() == 6 && values[4] == 2 && values[5] == 1,
+              "CE-1 array append internal range");
+
         const math::Vector3f pts[3] = {{0,0,0},{2,0,0},{2,3,0}};
         CurveData c = MakePolylineCurve(pts, 3, false);
         CurveEvalResult e;
@@ -63,6 +74,12 @@ namespace
         Check(NearV(e.position, {0.6875f, 0.3125f, 0}), "CE-2 analytic mid point");
         Check(Near(e.tangent.x, 0.70710678f, 1e-3f), "CE-2 normalized tangent x");
         Check(Near(e.tangent.y, 0.70710678f, 1e-3f), "CE-2 normalized tangent y");
+
+        const math::Vector3f p0(0,0,0), p1(0.5f,0,0), p2(1,0.5f,0), p3(1,1,0);
+        Check(NearV(math::CubicBezier(p0,p1,p2,p3,0.5f), e.position), "CE-2 shared Bezier position");
+        Check(NearV(math::CubicBezierDerivative(p0,p1,p2,p3,0.0f), {1.5f,0,0})
+           && NearV(math::CubicBezierDerivative(p0,p1,p2,p3,1.0f), {0,1.5f,0}),
+              "CE-2 unnormalized Bezier endpoint derivatives");
     }
 
     void TestHermite()
@@ -79,6 +96,11 @@ namespace
         c.nodes[0].leave_tangent = {0,1.0f,0};
         c.nodes[1].arrive_tangent = {1.0f,0,0};
         Check(EvaluateCurve(c, 0.5f, e) == CurveStatus::Ok && NearV(e.position, {0.375f,0.125f,0}), "CE-3 custom Hermite");
+        const math::Vector3f t0(0,1,0), t1(1,0,0);
+        Check(NearV(math::CubicHermite(pts[0],pts[1],t0,t1,0.5f), e.position), "CE-3 shared Hermite position");
+        Check(NearV(math::CubicHermiteDerivative(pts[0],pts[1],t0,t1,0.0f), t0)
+           && NearV(math::CubicHermiteDerivative(pts[0],pts[1],t0,t1,1.0f), t1),
+              "CE-3 Hermite endpoint derivatives");
     }
 
     void TestNurbs()

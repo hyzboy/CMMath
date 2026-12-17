@@ -70,6 +70,7 @@ set(CMMATH_MATH_NOISE_HEADERS
 # Curves: Curve and easing systems
 set(CMMATH_MATH_CURVES_HEADERS
     ${CMMATH_MATH_INCLUDE_PATH}/Curve.h
+    ${CMMATH_MATH_INCLUDE_PATH}/CubicCurve.h
     ${CMMATH_MATH_INCLUDE_PATH}/CatmullRomSpline2D.h
     ${CMMATH_MATH_INCLUDE_PATH}/CatmullRomSpline3D.h
     ${CMMATH_CURVE_INCLUDE_PATH}/CurveContainers.h
@@ -386,3 +387,4 @@ add_cm_library(CMMath "CM" ${CMMATH_ROOT_INCLUDE_PATH}
 ##==================================================================================================
 
 target_include_directories(CMMath PUBLIC ${CMMATH_ROOT_INCLUDE_PATH})
+target_link_libraries(CMMath PUBLIC CMCoreType)

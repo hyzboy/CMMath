@@ -786,13 +786,16 @@ namespace hgl::curve
         {
             switch (axis)
             {
+                // Frame is right-handed (binormal = normal x tangent). For X/Z forward the
+                // binormal coordinate is negated so the local->frame mapping is a proper
+                // rotation; otherwise normals and triangle winding come out mirrored.
                 case SplineForwardAxis::X:
                     out_normal_coord = v.y;
-                    out_binormal_coord = v.z;
+                    out_binormal_coord = -v.z;
                     break;
                 case SplineForwardAxis::Z:
                     out_normal_coord = v.x;
-                    out_binormal_coord = v.y;
+                    out_binormal_coord = -v.y;
                     break;
                 case SplineForwardAxis::Y:
                 default:
@@ -835,12 +838,12 @@ namespace hgl::curve
                 case SplineForwardAxis::X:
                     out_forward = normal.x;
                     out_normal = normal.y;
-                    out_binormal = normal.z;
+                    out_binormal = -normal.z;
                     return true;
                 case SplineForwardAxis::Z:
                     out_forward = normal.z;
                     out_normal = normal.x;
-                    out_binormal = normal.y;
+                    out_binormal = -normal.y;
                     return true;
                 case SplineForwardAxis::Y:
                 default:

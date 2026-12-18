@@ -255,7 +255,25 @@ namespace
         z_params.local_axis_min = -0.5f;
         z_params.local_axis_max = 0.5f;
         Check(TransformSplineMeshPoint(sections, z_params, {0.0f, 0.2f, 0.5f}, out) == CurveStatus::Ok
-           && NearV(out, {4.0f, 0.0f, -0.2f}), "CP-5 forward Z pipe maps axis to curve tangent");
+           && NearV(out, {4.0f, 0.0f, 0.2f}), "CP-5 forward Z pipe maps axis to curve tangent");
+
+        // Local->frame mapping must be a proper rotation for every forward axis;
+        // a mirrored mapping flips normals and triangle winding (inside-out mesh).
+        const SplineForwardAxis axes[3] = {SplineForwardAxis::X, SplineForwardAxis::Y, SplineForwardAxis::Z};
+        for (const SplineForwardAxis axis : axes)
+        {
+            SplineDeformParams hp = params;
+            hp.forward_axis = axis;
+            math::Vector3f mx, my, mz;
+            const bool mapped =
+                TransformSplineMeshNormal(sections, hp, {0,0,0}, {1,0,0}, mx) == CurveStatus::Ok
+             && TransformSplineMeshNormal(sections, hp, {0,0,0}, {0,1,0}, my) == CurveStatus::Ok
+             && TransformSplineMeshNormal(sections, hp, {0,0,0}, {0,0,1}, mz) == CurveStatus::Ok;
+            const math::Vector3f xy(mx.y * my.z - mx.z * my.y,
+                                    mx.z * my.x - mx.x * my.z,
+                                    mx.x * my.y - mx.y * my.x);
+            Check(mapped && NearV(xy, mz), "CP-5 forward axis mapping preserves handedness");
+        }
 
         SplineDeformParams sub_params = params;
         sub_params.range_start = 0.5f;

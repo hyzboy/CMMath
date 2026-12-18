@@ -133,6 +133,65 @@ namespace hgl::curve
                                         const CurveFrameOptions &options,
                                         CurveArray<SplineMeshSection> &out);
 
+    /// 源网格局部空间中沿曲线拉伸的主轴。
+    enum class SplineForwardAxis : uint8_t
+    {
+        X = 0,
+        Y,
+        Z
+    };
+
+    /// 实时 SplineMesh 变形参数：源网格主轴坐标映射到曲线弧长区间 [range_start, range_end]。
+    struct SplineDeformParams
+    {
+        SplineForwardAxis forward_axis = SplineForwardAxis::Y;
+        float local_axis_min = -0.5f;
+        float local_axis_max = 0.5f;
+        float range_start = 0.0f;
+        float range_end = 1.0f;
+    };
+
+    struct SplineLinearFrame
+    {
+        math::Vector3f position{0.0f, 0.0f, 0.0f};
+        math::Vector3f tangent{0.0f, 0.0f, 1.0f};
+        math::Vector3f normal{1.0f, 0.0f, 0.0f};
+        math::Vector3f binormal{0.0f, 1.0f, 0.0f};
+        math::Vector3f scale{1.0f, 1.0f, 1.0f};
+    };
+
+    struct SplineDeformedVertex
+    {
+        math::Vector3f position{0.0f, 0.0f, 0.0f};
+        math::Vector3f tangent{0.0f, 0.0f, 1.0f};
+        math::Vector3f normal{1.0f, 0.0f, 0.0f};
+        math::Vector3f binormal{0.0f, 1.0f, 0.0f};
+        math::Vector3f scale{1.0f, 1.0f, 1.0f};
+    };
+
+    /// 按局部主轴坐标在分段帧表中线性插值并正交归一化框架；供 GPU 变形与物理代理共用参考。
+    CurveStatus SampleSplineMeshFrame(const CurveArray<SplineMeshSection> &sections,
+                                      const SplineDeformParams &params,
+                                      float local_axis,
+                                      SplineLinearFrame &out);
+
+    CurveStatus EvaluateSplineMeshVertex(const CurveArray<SplineMeshSection> &sections,
+                                         const SplineDeformParams &params,
+                                         const math::Vector3f &local_position,
+                                         const math::Vector3f &local_normal,
+                                         SplineDeformedVertex &out);
+
+    CurveStatus TransformSplineMeshPoint(const CurveArray<SplineMeshSection> &sections,
+                                         const SplineDeformParams &params,
+                                         const math::Vector3f &local_position,
+                                         math::Vector3f &out_position);
+
+    CurveStatus TransformSplineMeshNormal(const CurveArray<SplineMeshSection> &sections,
+                                          const SplineDeformParams &params,
+                                          const math::Vector3f &local_position,
+                                          const math::Vector3f &local_normal,
+                                          math::Vector3f &out_normal);
+
     /// 世界空间查询封装：对曲线局部结果应用世界矩阵并重新归一化切线/框架轴向。
     struct CurveWorldSample
     {

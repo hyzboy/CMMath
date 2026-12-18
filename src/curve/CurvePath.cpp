@@ -729,6 +729,219 @@ namespace hgl::curve
         return CurveStatus::Ok;
     }
 
+    namespace
+    {
+        float GetAxisComponent(const math::Vector3f &v, const SplineForwardAxis axis)
+        {
+            switch (axis)
+            {
+                case SplineForwardAxis::X: return v.x;
+                case SplineForwardAxis::Z: return v.z;
+                case SplineForwardAxis::Y:
+                default: return v.y;
+            }
+        }
+
+        void GetSideComponents(const math::Vector3f &v,
+                               const SplineForwardAxis axis,
+                               float &out_normal_coord,
+                               float &out_binormal_coord)
+        {
+            switch (axis)
+            {
+                case SplineForwardAxis::X:
+                    out_normal_coord = v.y;
+                    out_binormal_coord = v.z;
+                    break;
+                case SplineForwardAxis::Z:
+                    out_normal_coord = v.x;
+                    out_binormal_coord = v.y;
+                    break;
+                case SplineForwardAxis::Y:
+                default:
+                    out_normal_coord = v.x;
+                    out_binormal_coord = v.z;
+                    break;
+            }
+        }
+
+        float GetNormalScale(const math::Vector3f &scale, const SplineForwardAxis axis)
+        {
+            switch (axis)
+            {
+                case SplineForwardAxis::X: return scale.y;
+                case SplineForwardAxis::Z: return scale.x;
+                case SplineForwardAxis::Y:
+                default: return scale.x;
+            }
+        }
+
+        float GetBinormalScale(const math::Vector3f &scale, const SplineForwardAxis axis)
+        {
+            switch (axis)
+            {
+                case SplineForwardAxis::X: return scale.z;
+                case SplineForwardAxis::Z: return scale.y;
+                case SplineForwardAxis::Y:
+                default: return scale.z;
+            }
+        }
+
+        bool GetLocalSideNormal(const math::Vector3f &normal,
+                                const SplineForwardAxis axis,
+                                float &out_forward,
+                                float &out_normal,
+                                float &out_binormal)
+        {
+            switch (axis)
+            {
+                case SplineForwardAxis::X:
+                    out_forward = normal.x;
+                    out_normal = normal.y;
+                    out_binormal = normal.z;
+                    return true;
+                case SplineForwardAxis::Z:
+                    out_forward = normal.z;
+                    out_normal = normal.x;
+                    out_binormal = normal.y;
+                    return true;
+                case SplineForwardAxis::Y:
+                default:
+                    out_forward = normal.y;
+                    out_normal = normal.x;
+                    out_binormal = normal.z;
+                    return true;
+            }
+        }
+    }
+
+    CurveStatus SampleSplineMeshFrame(const CurveArray<SplineMeshSection> &sections,
+                                      const SplineDeformParams &params,
+                                      const float local_axis,
+                                      SplineLinearFrame &out)
+    {
+        out = SplineLinearFrame{};
+        if (sections.IsEmpty())
+            return CurveStatus::InvalidParameter;
+        if (!std::isfinite(local_axis)
+         || !std::isfinite(params.local_axis_min) || !std::isfinite(params.local_axis_max)
+         || !std::isfinite(params.range_start) || !std::isfinite(params.range_end))
+            return CurveStatus::NonFinite;
+        const float axis_span = params.local_axis_max - params.local_axis_min;
+        if (std::fabs(axis_span) <= 1e-8f)
+            return CurveStatus::Degenerate;
+        const float t = Clamp01((local_axis - params.local_axis_min) / axis_span);
+        const float range_start = Clamp01(params.range_start);
+        const float range_end = Clamp01(params.range_end);
+        const float d_norm = range_start + (range_end - range_start) * t;
+        if (!std::isfinite(d_norm))
+            return CurveStatus::NonFinite;
+
+        const int section_count = sections.GetCount();
+        const float section_f = d_norm * static_cast<float>(section_count);
+        int index = static_cast<int>(std::floor(section_f));
+        if (index < 0) index = 0;
+        if (index >= section_count) index = section_count - 1;
+        float u = section_f - static_cast<float>(index);
+        if (u < 0.0f) u = 0.0f;
+        if (u > 1.0f) u = 1.0f;
+
+        const SplineMeshSection &s = sections[index];
+        out.position = Lerp(s.start_position, s.end_position, u);
+        out.scale = Lerp(s.start_scale, s.end_scale, u);
+
+        const math::Vector3f raw_tangent = Lerp(s.start_tangent, s.end_tangent, u);
+        if (!Normalize(raw_tangent, out.tangent))
+        {
+            if (!Normalize(s.start_tangent, out.tangent) && !Normalize(s.end_tangent, out.tangent))
+                out.tangent = math::Vector3f(0.0f, 0.0f, 1.0f);
+        }
+
+        math::Vector3f raw_normal = Lerp(s.start_normal, s.end_normal, u);
+        raw_normal = Sub(raw_normal, Mul(out.tangent, Dot(raw_normal, out.tangent)));
+        if (!Normalize(raw_normal, out.normal))
+        {
+            math::Vector3f fallback = Sub(s.start_normal, Mul(out.tangent, Dot(s.start_normal, out.tangent)));
+            if (!Normalize(fallback, out.normal))
+                out.normal = math::Vector3f(1.0f, 0.0f, 0.0f);
+        }
+
+        math::Vector3f binormal = Cross(out.normal, out.tangent);
+        if (!Normalize(binormal, out.binormal))
+        {
+            math::Vector3f fallback = Lerp(s.start_binormal, s.end_binormal, u);
+            if (!Normalize(fallback, out.binormal))
+                out.binormal = math::Vector3f(0.0f, 1.0f, 0.0f);
+        }
+        return CurveStatus::Ok;
+    }
+
+    CurveStatus EvaluateSplineMeshVertex(const CurveArray<SplineMeshSection> &sections,
+                                         const SplineDeformParams &params,
+                                         const math::Vector3f &local_position,
+                                         const math::Vector3f &local_normal,
+                                         SplineDeformedVertex &out)
+    {
+        out = SplineDeformedVertex{};
+        if (!IsFinite(local_position) || !IsFinite(local_normal))
+            return CurveStatus::NonFinite;
+
+        const float local_axis = GetAxisComponent(local_position, params.forward_axis);
+        SplineLinearFrame frame;
+        const CurveStatus status = SampleSplineMeshFrame(sections, params, local_axis, frame);
+        if (status != CurveStatus::Ok)
+            return status;
+
+        float n_coord = 0.0f, b_coord = 0.0f;
+        GetSideComponents(local_position, params.forward_axis, n_coord, b_coord);
+        const float n_scale = GetNormalScale(frame.scale, params.forward_axis);
+        const float b_scale = GetBinormalScale(frame.scale, params.forward_axis);
+
+        out.position = Add(frame.position,
+                           Add(Mul(frame.normal, n_coord * n_scale),
+                               Mul(frame.binormal, b_coord * b_scale)));
+        out.tangent = frame.tangent;
+        out.normal = frame.normal;
+        out.binormal = frame.binormal;
+        out.scale = frame.scale;
+
+        float n_forward = 0.0f, n_local = 0.0f, b_local = 0.0f;
+        GetLocalSideNormal(local_normal, params.forward_axis, n_forward, n_local, b_local);
+        const math::Vector3f world_normal = Add(
+            Mul(frame.tangent, n_forward),
+            Add(Mul(frame.normal, n_local / (std::fabs(n_scale) > 1e-8f ? n_scale : 1.0f)),
+                Mul(frame.binormal, b_local / (std::fabs(b_scale) > 1e-8f ? b_scale : 1.0f))));
+        if (LengthSquared(world_normal) > 1e-12f)
+            Normalize(world_normal, out.normal);
+        return CurveStatus::Ok;
+    }
+
+    CurveStatus TransformSplineMeshPoint(const CurveArray<SplineMeshSection> &sections,
+                                         const SplineDeformParams &params,
+                                         const math::Vector3f &local_position,
+                                         math::Vector3f &out_position)
+    {
+        SplineDeformedVertex v;
+        const CurveStatus status = EvaluateSplineMeshVertex(sections, params, local_position,
+                                                            math::Vector3f(0.0f, 0.0f, 0.0f), v);
+        if (status == CurveStatus::Ok)
+            out_position = v.position;
+        return status;
+    }
+
+    CurveStatus TransformSplineMeshNormal(const CurveArray<SplineMeshSection> &sections,
+                                          const SplineDeformParams &params,
+                                          const math::Vector3f &local_position,
+                                          const math::Vector3f &local_normal,
+                                          math::Vector3f &out_normal)
+    {
+        SplineDeformedVertex v;
+        const CurveStatus status = EvaluateSplineMeshVertex(sections, params, local_position, local_normal, v);
+        if (status == CurveStatus::Ok)
+            out_normal = v.normal;
+        return status;
+    }
+
     CurveStatus TransformCurvePositionToWorld(const math::Matrix4f &world,
                                               const math::Vector3f &local_position,
                                               math::Vector3f &out_position)

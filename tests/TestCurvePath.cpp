@@ -217,6 +217,60 @@ namespace
         Check(SampleCurveFramesBySpacing(c, path, 1.0f, fo, by_spacing) == CurveStatus::Ok
            && by_spacing.GetCount() == 5, "CP-4 spacing sampling includes endpoints");
     }
+
+    void TestSplineMeshDeform()
+    {
+        const math::Vector3f line[2] = {{0,0,0},{4,0,0}};
+        CurveData c = MakePolylineCurve(line, 2, false);
+        CurveBakeOptions opt;
+        CurvePath path;
+        Check(BakeCurvePath(c, opt, path) == CurveStatus::Ok, "CP-5 bake straight line");
+        CurveFrameOptions fo;
+        fo.initial_up = {0,1,0};
+        CurveArray<SplineMeshSection> sections;
+        Check(BuildSplineMeshSections(c, path, 2, fo, sections) == CurveStatus::Ok && sections.GetCount() == 2,
+              "CP-5 build 2 sections");
+
+        SplineDeformParams params;
+        params.forward_axis = SplineForwardAxis::Y;
+        params.local_axis_min = -0.5f;
+        params.local_axis_max = 0.5f;
+
+        math::Vector3f out;
+        Check(TransformSplineMeshPoint(sections, params, {0.25f, -0.5f, 0.0f}, out) == CurveStatus::Ok
+           && NearV(out, {0.0f, 0.25f, 0.0f}), "CP-5 forward Y start maps local X to normal");
+        Check(TransformSplineMeshPoint(sections, params, {0.25f, 0.5f, 0.0f}, out) == CurveStatus::Ok
+           && NearV(out, {4.0f, 0.25f, 0.0f}), "CP-5 forward Y end maps along curve");
+        Check(TransformSplineMeshPoint(sections, params, {0.0f, 0.0f, 0.5f}, out) == CurveStatus::Ok
+           && NearV(out, {2.0f, 0.0f, -0.5f}), "CP-5 binormal side matches frame cross");
+
+        math::Vector3f nrm;
+        Check(TransformSplineMeshNormal(sections, params, {0,0,0}, {1,0,0}, nrm) == CurveStatus::Ok
+           && NearV(nrm, {0,1,0}), "CP-5 local X normal maps to curve normal");
+        Check(TransformSplineMeshNormal(sections, params, {0,0,0}, {0,0,1}, nrm) == CurveStatus::Ok
+           && NearV(nrm, {0,0,-1}), "CP-5 local Z normal maps to curve binormal");
+
+        SplineDeformParams z_params;
+        z_params.forward_axis = SplineForwardAxis::Z;
+        z_params.local_axis_min = -0.5f;
+        z_params.local_axis_max = 0.5f;
+        Check(TransformSplineMeshPoint(sections, z_params, {0.0f, 0.2f, 0.5f}, out) == CurveStatus::Ok
+           && NearV(out, {4.0f, 0.0f, -0.2f}), "CP-5 forward Z pipe maps axis to curve tangent");
+
+        SplineDeformParams sub_params = params;
+        sub_params.range_start = 0.5f;
+        sub_params.range_end = 1.0f;
+        Check(TransformSplineMeshPoint(sections, sub_params, {0.0f, 0.0f, 0.0f}, out) == CurveStatus::Ok
+           && Near(out.x, 3.0f, 1e-4f), "CP-5 sub-range maps middle to 75% of arc length");
+
+        SplineDeformParams bad_params = params;
+        bad_params.local_axis_max = bad_params.local_axis_min;
+        Check(TransformSplineMeshPoint(sections, bad_params, {0,0,0}, out) == CurveStatus::Degenerate,
+              "CP-5 zero axis span rejected");
+        CurveArray<SplineMeshSection> empty_sections;
+        Check(TransformSplineMeshPoint(empty_sections, params, {0,0,0}, out) == CurveStatus::InvalidParameter,
+              "CP-5 empty sections rejected");
+    }
 }
 
 int main()
@@ -226,6 +280,7 @@ int main()
     TestCurvedLengthAndClosed();
     TestConstantAndFrames();
     TestMeshSectionsTrajectoryWorld();
+    TestSplineMeshDeform();
     if (failed)
     {
         GLogError(u8"[TestCurvePath] FAIL %d/%d", failed, checks);

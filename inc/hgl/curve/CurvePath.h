@@ -125,6 +125,9 @@ namespace hgl::curve
         math::Vector3f end_scale{1.0f, 1.0f, 1.0f};
         float start_roll_rad = 0.0f;
         float end_roll_rad = 0.0f;
+        /// 横向宽度缩放：默认 1.0；道路 Ribbon2D 绑定 CurveNodeAttributes.width。
+        float start_width = 1.0f;
+        float end_width = 1.0f;
     };
 
     CurveStatus BuildSplineMeshSections(const CurveData &curve,
@@ -132,6 +135,18 @@ namespace hgl::curve
                                         const uint32_t section_count,
                                         const CurveFrameOptions &options,
                                         CurveArray<SplineMeshSection> &out);
+
+    /**
+     * 将 XY 平面 2D 曲线烘焙为道路带状网格使用的分段帧。
+     *
+     * 约定：局部 +Y 沿中心线前进，+X 为横向（曲线 normal），+Z 为朝上（曲线 binormal）。
+     * 帧朝向由起始切线与 up 决定；节点 width 属性写入 section 的 start_width/end_width。
+     */
+    CurveStatus BuildSplineRibbon2DSections(const CurveData &curve,
+                                            const CurvePath &path,
+                                            const uint32_t section_count,
+                                            const math::Vector3f &up,
+                                            CurveArray<SplineMeshSection> &out);
 
     /// 源网格局部空间中沿曲线拉伸的主轴。
     enum class SplineForwardAxis : uint8_t
@@ -158,6 +173,7 @@ namespace hgl::curve
         math::Vector3f normal{1.0f, 0.0f, 0.0f};
         math::Vector3f binormal{0.0f, 1.0f, 0.0f};
         math::Vector3f scale{1.0f, 1.0f, 1.0f};
+        float width = 1.0f;
     };
 
     struct SplineDeformedVertex

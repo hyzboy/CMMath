@@ -724,9 +724,46 @@ namespace hgl::curve
             section.end_scale = b.scale;
             section.start_roll_rad = a.roll_rad;
             section.end_roll_rad = b.roll_rad;
+            section.start_width = a.width;
+            section.end_width = b.width;
             out.Add(section);
         }
         return CurveStatus::Ok;
+    }
+
+    CurveStatus BuildSplineRibbon2DSections(const CurveData &curve,
+                                            const CurvePath &path,
+                                            const uint32_t section_count,
+                                            const math::Vector3f &up,
+                                            CurveArray<SplineMeshSection> &out)
+    {
+        out.Clear();
+        const CurveStatus valid = ValidateCurve(curve);
+        if (valid != CurveStatus::Ok)
+            return valid;
+        if (curve.space != CurveSpace::Curve2D)
+            return CurveStatus::Unsupported;
+        if (section_count == 0 || section_count > 100000u || !(path.total_length > 0.0f))
+            return CurveStatus::InvalidParameter;
+        if (!IsFinite(up) || LengthSquared(up) <= 1e-12f)
+            return CurveStatus::InvalidParameter;
+
+        CurvePathQuery start;
+        if (EvaluateCurveAtDistance(curve, path, 0.0f, false, start) != CurveStatus::Ok || !start.has_tangent)
+            return CurveStatus::Degenerate;
+
+        math::Vector3f lateral = Cross(start.tangent, up);
+        if (!Normalize(lateral, lateral))
+            return CurveStatus::Degenerate;
+
+        CurveFrameOptions options;
+        options.initial_up = lateral;
+        options.correct_closed_twist = true;
+
+        const CurveStatus status = BuildSplineMeshSections(curve, path, section_count, options, out);
+        if (status != CurveStatus::Ok)
+            out.Clear();
+        return status;
     }
 
     namespace
@@ -849,6 +886,7 @@ namespace hgl::curve
         const SplineMeshSection &s = sections[index];
         out.position = Lerp(s.start_position, s.end_position, u);
         out.scale = Lerp(s.start_scale, s.end_scale, u);
+        out.width = s.start_width + (s.end_width - s.start_width) * u;
 
         const math::Vector3f raw_tangent = Lerp(s.start_tangent, s.end_tangent, u);
         if (!Normalize(raw_tangent, out.tangent))
@@ -896,9 +934,10 @@ namespace hgl::curve
         GetSideComponents(local_position, params.forward_axis, n_coord, b_coord);
         const float n_scale = GetNormalScale(frame.scale, params.forward_axis);
         const float b_scale = GetBinormalScale(frame.scale, params.forward_axis);
+        const float n_scale_width = n_scale * frame.width;
 
         out.position = Add(frame.position,
-                           Add(Mul(frame.normal, n_coord * n_scale),
+                           Add(Mul(frame.normal, n_coord * n_scale_width),
                                Mul(frame.binormal, b_coord * b_scale)));
         out.tangent = frame.tangent;
         out.normal = frame.normal;
@@ -909,7 +948,7 @@ namespace hgl::curve
         GetLocalSideNormal(local_normal, params.forward_axis, n_forward, n_local, b_local);
         const math::Vector3f world_normal = Add(
             Mul(frame.tangent, n_forward),
-            Add(Mul(frame.normal, n_local / (std::fabs(n_scale) > 1e-8f ? n_scale : 1.0f)),
+            Add(Mul(frame.normal, n_local / (std::fabs(n_scale_width) > 1e-8f ? n_scale_width : 1.0f)),
                 Mul(frame.binormal, b_local / (std::fabs(b_scale) > 1e-8f ? b_scale : 1.0f))));
         if (LengthSquared(world_normal) > 1e-12f)
             Normalize(world_normal, out.normal);

@@ -271,6 +271,87 @@ namespace
         Check(TransformSplineMeshPoint(empty_sections, params, {0,0,0}, out) == CurveStatus::InvalidParameter,
               "CP-5 empty sections rejected");
     }
+
+    void TestSplineRibbon2D()
+    {
+        const math::Vector3f line[2] = {{0,0,0},{0,4,0}};
+        CurveData c = MakePolylineCurve(line, 2, false);
+        c.space = CurveSpace::Curve2D;
+        c.nodes[0].attributes.width = 1.0f;
+        c.nodes[1].attributes.width = 2.0f;
+
+        CurveBakeOptions opt;
+        CurvePath path;
+        Check(BakeCurvePath(c, opt, path) == CurveStatus::Ok && Near(path.total_length, 4.0f),
+              "CP-6 ribbon 2D bake");
+
+        CurveArray<SplineMeshSection> sections;
+        Check(BuildSplineRibbon2DSections(c, path, 2, {0,0,1}, sections) == CurveStatus::Ok
+           && sections.GetCount() == 2, "CP-6 ribbon 2D sections built");
+        Check(NearV(sections[0].start_normal, {1,0,0})
+           && NearV(sections[0].end_normal, {1,0,0})
+           && NearV(sections[0].start_binormal, {0,0,1})
+           && NearV(sections[0].end_binormal, {0,0,1}),
+              "CP-6 ribbon local X lateral, local Z up");
+        Check(NearV(sections[0].start_position, {0,0,0}) && NearV(sections[0].end_position, {0,2,0})
+           && NearV(sections[1].end_position, {0,4,0}), "CP-6 ribbon follows 2D centerline");
+        Check(Near(sections[0].start_width, 1.0f) && Near(sections[0].end_width, 1.5f)
+           && Near(sections[1].start_width, 1.5f) && Near(sections[1].end_width, 2.0f),
+              "CP-6 ribbon section widths interpolate node attributes");
+
+        SplineDeformParams params;
+        params.forward_axis = SplineForwardAxis::Y;
+        params.local_axis_min = -0.5f;
+        params.local_axis_max = 0.5f;
+
+        math::Vector3f out;
+        Check(TransformSplineMeshPoint(sections, params, {0.5f, 0.0f, 0.0f}, out) == CurveStatus::Ok
+           && NearV(out, {0.75f, 2.0f, 0.0f}), "CP-6 width scales deformed lateral position");
+
+        SplineLinearFrame frame;
+        Check(SampleSplineMeshFrame(sections, params, 0.0f, frame) == CurveStatus::Ok
+           && Near(frame.width, 1.5f), "CP-6 frame interpolates width");
+
+        math::Vector3f nrm_start, nrm_mid;
+        Check(TransformSplineMeshNormal(sections, params, {0.0f, -0.5f, 0.0f}, {1,0,1}, nrm_start) == CurveStatus::Ok
+           && TransformSplineMeshNormal(sections, params, {0.0f, 0.0f, 0.0f}, {1,0,1}, nrm_mid) == CurveStatus::Ok
+           && Near(nrm_start.x / nrm_start.z, 1.0f)
+           && Near(nrm_mid.x / nrm_mid.z, 1.0f / 1.5f),
+              "CP-6 width inverse-scales lateral normal component");
+
+        // 2D 三次 Bezier：所有分段应保持横向水平、朝上的副法线。
+        const math::Vector3f bez_pts[2] = {{0,0,0},{0,4,0}};
+        CurveData bc = MakeBezierCurve(bez_pts, 2, false);
+        bc.space = CurveSpace::Curve2D;
+        bc.nodes[0].handle_out = {2,0,0};
+        bc.nodes[1].handle_in = {2,0,0};
+        CurvePath bp;
+        Check(BakeCurvePath(bc, opt, bp) == CurveStatus::Ok, "CP-6 2D bezier bake");
+        CurveArray<SplineMeshSection> bs;
+        Check(BuildSplineRibbon2DSections(bc, bp, 4, {0,0,1}, bs) == CurveStatus::Ok
+           && bs.GetCount() == 4, "CP-6 2D bezier ribbon sections");
+        bool planar_up = true;
+        for (int i = 0; i < bs.GetCount(); ++i)
+        {
+            planar_up = planar_up
+                && Near(bs[i].start_normal.z, 0.0f, 1e-4f)
+                && Near(bs[i].end_normal.z, 0.0f, 1e-4f)
+                && Near(bs[i].start_binormal.z, 1.0f, 1e-4f)
+                && Near(bs[i].end_binormal.z, 1.0f, 1e-4f);
+        }
+        Check(planar_up, "CP-6 curved 2D ribbon stays horizontal with +Z up");
+
+        CurveArray<SplineMeshSection> rejected;
+        CurveData curve3d = MakePolylineCurve(line, 2, false);
+        Check(BuildSplineRibbon2DSections(curve3d, path, 2, {0,0,1}, rejected) == CurveStatus::Unsupported,
+              "CP-6 3D curve rejected by ribbon 2D builder");
+        Check(BuildSplineRibbon2DSections(c, path, 2, {0,0,0}, rejected) == CurveStatus::InvalidParameter,
+              "CP-6 zero up rejected");
+        Check(BuildSplineRibbon2DSections(c, path, 2, {0,1,0}, rejected) == CurveStatus::Degenerate,
+              "CP-6 up parallel to tangent rejected");
+        Check(BuildSplineRibbon2DSections(c, path, 0, {0,0,1}, rejected) == CurveStatus::InvalidParameter,
+              "CP-6 zero section count rejected");
+    }
 }
 
 int main()
@@ -281,6 +362,7 @@ int main()
     TestConstantAndFrames();
     TestMeshSectionsTrajectoryWorld();
     TestSplineMeshDeform();
+    TestSplineRibbon2D();
     if (failed)
     {
         GLogError(u8"[TestCurvePath] FAIL %d/%d", failed, checks);
